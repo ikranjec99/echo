@@ -8,11 +8,11 @@ export type RuleAction =
     }
   | {
       type: 'modifyRequestHeaders';
-      requestHeaders: RequestHeaderOperation[];
+      requestHeaders: HeaderOperation[];
     }
   | {
       type: 'modifyResponseHeaders';
-      responseHeaders: ResponseHeaderOperation[];
+      responseHeaders: HeaderOperation[];
     }
   | {
       type: 'injectCss';
@@ -34,16 +34,14 @@ export type RuleAction =
       responseBody: string;
     };
 
+export type RuleActionType = RuleAction['type'];
+
 export type QueryParameter = {
   key: string;
   value: string;
 };
 
-export type RequestHeaderOperation =
-  | { operation: 'set'; header: string; value: string }
-  | { operation: 'remove'; header: string };
-
-export type ResponseHeaderOperation =
+export type HeaderOperation =
   | { operation: 'set'; header: string; value: string }
   | { operation: 'remove'; header: string };
 

@@ -12,7 +12,7 @@ required API even when Echo has not yet completed release testing there.
 | Chrome | Native `declarativeNetRequest` support | Expected to work; release testing pending |
 | Edge | Chromium `declarativeNetRequest` support | Expected to work; release testing pending |
 | Opera and other Chromium browsers | Chromium API, with possible vendor differences | Not yet tested |
-| Firefox | Supports declarative request and response header modification | Firefox build and release testing pending |
+| Firefox | Supports declarative request and response header modification; MAIN-world content scripts from 128 | Local build available (`npm run build:firefox`); manual and release testing pending |
 | Safari | Different extension packaging and compatibility requirements | Not supported |
 
 Do not interpret API availability as a release guarantee. Each browser target
@@ -22,14 +22,15 @@ listed as officially supported.
 JavaScript injection has an additional compatibility boundary. Chrome 120+
 provides the Manifest V3 `userScripts` API. Chrome 138+ requires users to enable
 **Allow User Scripts** per extension; earlier Chrome versions use Developer mode.
-Firefox exposes the API through an optional permission flow that Echo does not
-yet implement.
+Firefox does not implement the `userScripts` API, so the Firefox build strips
+the permission and the popup hides JS-injection options there. Every other rule
+action works in Firefox.
 
 Experimental delay and mock JSON rules have a separate page-level boundary.
 They wrap page `fetch` and `XMLHttpRequest` in the main world and do not cover
 navigation, declarative resources, service-worker traffic, or requests made
-through other APIs. Main-world behavior may vary across browsers and currently
-targets Chromium.
+through other APIs. Main-world content scripts require Firefox 128+ or a
+Chromium-based browser.
 
 ## Response-header visibility in Brave DevTools
 
@@ -59,6 +60,8 @@ worker console:
 ```js
 chrome.declarativeNetRequest.getDynamicRules().then(console.log);
 ```
+
+(Firefox accepts the same call as `browser.declarativeNetRequest`.)
 
 ## Cross-browser considerations
 

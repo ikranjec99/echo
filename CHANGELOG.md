@@ -40,6 +40,20 @@ when formal releases begin.
 - Brand, roadmap, architecture, rule-syntax, security, and contribution docs
 - Browser support matrix and Brave response-header debugging guidance
 
+### Changed
+
+- Internal architecture rewrite with no user-facing behavior changes.
+- Replaced the monolithic popup component with a thin orchestrator plus
+  presentational components, typed form pipeline, search/filter module, and
+  per-action metadata module.
+- Extracted browser-agnostic logic (glob matching, page-pattern matching,
+  page-rule config validation, header line parsing, rule schema guards) into
+  pure, unit-tested modules under `lib/`.
+- Consolidated duplicate request/response header parsing into
+  `lib/header-operations.ts`.
+- Modeled all nine rule actions as one discriminated union in
+  `types/rules.ts` with a derived `RuleDraft` editable subset.
+
 ### Fixed
 
 - Prevented long action labels from widening and clipping the scrollable rule

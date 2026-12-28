@@ -4,6 +4,10 @@ node_modules/
 dist/
 coverage/
 
+# Local bootstrap artifacts (not part of the project)
+node-v22.14.0-win-x64/
+npm-cache/
+
 .DS_Store
 *.log
 

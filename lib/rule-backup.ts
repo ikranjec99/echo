@@ -1,5 +1,5 @@
 import type { InterceptorRule } from '../types/rules';
-import { isInterceptorRule } from './rule-storage';
+import { isInterceptorRule } from './rule-schema';
 import { isRuleDraftValid } from './rule-validation';
 
 const BACKUP_FORMAT_VERSION = 1;
