@@ -2,11 +2,13 @@ import {
   DELAY_CONFIG_EVENT,
   DELAY_READY_EVENT,
   findRequestDelay,
+  parseDelayConfig,
   type ActiveDelayRule,
 } from '../lib/request-delay';
 import {
   findMockResponse,
   MOCK_CONFIG_EVENT,
+  parseMockConfig,
   type ActiveMockRule,
 } from '../lib/response-mock';
 
@@ -23,46 +25,11 @@ export default defineContentScript({
     const requestUrls = new WeakMap<XMLHttpRequest, string>();
 
     window.addEventListener(DELAY_CONFIG_EVENT, (event) => {
-      if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') {
-        return;
-      }
-
-      try {
-        const nextRules = JSON.parse(event.detail) as unknown;
-        if (Array.isArray(nextRules)) {
-          rules = nextRules.filter(
-            (rule): rule is ActiveDelayRule =>
-              !!rule &&
-              typeof rule === 'object' &&
-              typeof (rule as ActiveDelayRule).requestPattern === 'string' &&
-              typeof (rule as ActiveDelayRule).delayMs === 'number',
-          );
-        }
-      } catch {
-        rules = [];
-      }
+      rules = parseDelayConfig(event);
     });
 
     window.addEventListener(MOCK_CONFIG_EVENT, (event) => {
-      if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') {
-        return;
-      }
-
-      try {
-        const nextRules = JSON.parse(event.detail) as unknown;
-        if (Array.isArray(nextRules)) {
-          mockRules = nextRules.filter(
-            (rule): rule is ActiveMockRule =>
-              !!rule &&
-              typeof rule === 'object' &&
-              typeof (rule as ActiveMockRule).requestPattern === 'string' &&
-              typeof (rule as ActiveMockRule).statusCode === 'number' &&
-              typeof (rule as ActiveMockRule).responseBody === 'string',
-          );
-        }
-      } catch {
-        mockRules = [];
-      }
+      mockRules = parseMockConfig(event);
     });
 
     window.dispatchEvent(new Event(DELAY_READY_EVENT));
@@ -115,52 +82,7 @@ export default defineContentScript({
       const mock = findMockResponse(mockRules, requestUrl);
 
       if (mock) {
-        const responseValue =
-          this.responseType === 'json'
-            ? JSON.parse(mock.responseBody)
-            : this.responseType === 'blob'
-              ? new Blob([mock.responseBody], { type: 'application/json' })
-              : this.responseType === 'arraybuffer'
-                ? new TextEncoder().encode(mock.responseBody).buffer
-                : this.responseType === 'document'
-                  ? null
-                  : mock.responseBody;
-
-        Object.defineProperties(this, {
-          readyState: { configurable: true, get: () => 4 },
-          status: { configurable: true, get: () => mock.statusCode },
-          statusText: { configurable: true, get: () => 'Echo Mock' },
-          responseURL: { configurable: true, get: () => requestUrl },
-          response: { configurable: true, get: () => responseValue },
-          responseText: {
-            configurable: true,
-            get: () => {
-              if (this.responseType && this.responseType !== 'text') {
-                throw new DOMException(
-                  'The responseText is only available for text responses.',
-                  'InvalidStateError',
-                );
-              }
-              return mock.responseBody;
-            },
-          },
-          responseXML: { configurable: true, get: () => null },
-          getAllResponseHeaders: {
-            configurable: true,
-            value: () =>
-              'content-type: application/json; charset=utf-8\r\nx-echo-mock: true\r\n',
-          },
-          getResponseHeader: {
-            configurable: true,
-            value: (name: string) => {
-              const normalizedName = name.toLowerCase();
-              if (normalizedName === 'content-type') {
-                return 'application/json; charset=utf-8';
-              }
-              return normalizedName === 'x-echo-mock' ? 'true' : null;
-            },
-          },
-        });
+        defineMockXhrResponse(this, requestUrl, mock);
 
         this.dispatchEvent(new ProgressEvent('loadstart'));
         window.setTimeout(() => {
@@ -182,3 +104,56 @@ export default defineContentScript({
     };
   },
 });
+
+function defineMockXhrResponse(
+  request: XMLHttpRequest,
+  requestUrl: string,
+  mock: ActiveMockRule,
+): void {
+  const responseValue =
+    request.responseType === 'json'
+      ? JSON.parse(mock.responseBody)
+      : request.responseType === 'blob'
+        ? new Blob([mock.responseBody], { type: 'application/json' })
+        : request.responseType === 'arraybuffer'
+          ? new TextEncoder().encode(mock.responseBody).buffer
+          : request.responseType === 'document'
+            ? null
+            : mock.responseBody;
+
+  Object.defineProperties(request, {
+    readyState: { configurable: true, get: () => 4 },
+    status: { configurable: true, get: () => mock.statusCode },
+    statusText: { configurable: true, get: () => 'Echo Mock' },
+    responseURL: { configurable: true, get: () => requestUrl },
+    response: { configurable: true, get: () => responseValue },
+    responseText: {
+      configurable: true,
+      get: () => {
+        if (request.responseType && request.responseType !== 'text') {
+          throw new DOMException(
+            'The responseText is only available for text responses.',
+            'InvalidStateError',
+          );
+        }
+        return mock.responseBody;
+      },
+    },
+    responseXML: { configurable: true, get: () => null },
+    getAllResponseHeaders: {
+      configurable: true,
+      value: () =>
+        'content-type: application/json; charset=utf-8\r\nx-echo-mock: true\r\n',
+    },
+    getResponseHeader: {
+      configurable: true,
+      value: (name: string) => {
+        const normalizedName = name.toLowerCase();
+        if (normalizedName === 'content-type') {
+          return 'application/json; charset=utf-8';
+        }
+        return normalizedName === 'x-echo-mock' ? 'true' : null;
+      },
+    },
+  });
+}

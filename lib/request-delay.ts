@@ -1,26 +1,24 @@
-import { matchesPagePattern } from './css-injection';
+import { matchesGlob } from './glob';
+import { getActivePageRules, validatePageConfig } from './page-config';
+import type { PageRuleConfig } from './page-config';
 import type { InterceptorRule } from '../types/rules';
 
 export const DELAY_CONFIG_EVENT = 'echo:delay-config';
 export const DELAY_READY_EVENT = 'echo:delay-ready';
 export const MAX_DELAY_MS = 30_000;
 
-export type ActiveDelayRule = {
-  requestPattern: string;
+export type ActiveDelayRule = PageRuleConfig & {
   delayMs: number;
 };
 
-function escapeRegularExpression(value: string): string {
-  return value.replace(/[|\\{}()[\]^$+?.]/gu, '\\$&');
+/** Parses delay configs posted from the isolated content script. */
+export function parseDelayConfig(event: Event): ActiveDelayRule[] {
+  return validatePageConfig(event, isActiveDelayRule);
 }
 
+/** Matches a request URL against a wildcard rule pattern. */
 export function matchesRequestPattern(pattern: string, url: string): boolean {
-  const expression = new RegExp(
-    `^${escapeRegularExpression(pattern).replace(/\*/gu, '.*')}$`,
-    'u',
-  );
-
-  return expression.test(url);
+  return matchesGlob(pattern, url);
 }
 
 export function validateRequestPattern(pattern: string): string | undefined {
@@ -40,22 +38,12 @@ export function getDelayRulesForPage(
   interceptionEnabled: boolean,
   pageUrl: string,
 ): ActiveDelayRule[] {
-  if (!interceptionEnabled) {
-    return [];
-  }
-
-  return rules.flatMap((rule) =>
-    rule.enabled &&
-    rule.action.type === 'delayRequest' &&
-    matchesPagePattern(rule.urlPattern, pageUrl)
-      ? [
-          {
-            requestPattern: rule.action.requestPattern,
-            delayMs: rule.action.delayMs,
-          },
-        ]
-      : [],
-  );
+  return getActivePageRules(rules, interceptionEnabled, pageUrl, (action) =>
+    action.type === 'delayRequest',
+  ).map((action) => ({
+    requestPattern: action.requestPattern,
+    delayMs: action.delayMs,
+  }));
 }
 
 export function findRequestDelay(
@@ -69,4 +57,16 @@ export function findRequestDelay(
         : delay,
     0,
   );
+}
+
+function isActiveDelayRule(candidate: unknown): candidate is ActiveDelayRule {
+  return (
+    isRecord(candidate) &&
+    typeof candidate.requestPattern === 'string' &&
+    typeof candidate.delayMs === 'number'
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object';
 }

@@ -1,5 +1,5 @@
-import type { RuleDraft } from '../types/rules';
-import { validatePageMatchPattern } from './css-injection';
+import type { HeaderOperation, RuleAction, RuleDraft } from '../types/rules';
+import { validatePageMatchPattern } from './page-matching';
 import { MAX_DELAY_MS, validateRequestPattern } from './request-delay';
 import { validateMockResponseBody } from './response-mock';
 
@@ -26,6 +26,50 @@ const SENSITIVE_REQUEST_HEADERS = new Set([
   'cookie',
   'proxy-authorization',
 ]);
+
+/** Actions whose URL pattern is a Chrome-style page match pattern. */
+function usesPageMatchPattern(action: RuleAction): boolean {
+  return (
+    action.type === 'injectCss' ||
+    action.type === 'injectJavaScript' ||
+    action.type === 'delayRequest' ||
+    action.type === 'mockJsonResponse'
+  );
+}
+
+function validateHeaderOperations(
+  operations: HeaderOperation[],
+  subject: 'request' | 'response',
+  isBlocked: (header: string) => boolean,
+  blockedMessage: string,
+): string | undefined {
+  const normalizedNames = operations.map(({ header }) =>
+    header.trim().toLowerCase(),
+  );
+
+  if (operations.length === 0) {
+    return `Set or remove at least one ${subject} header.`;
+  }
+
+  if (normalizedNames.some((header) => !HEADER_NAME_PATTERN.test(header))) {
+    return 'Enter valid HTTP header names.';
+  }
+
+  if (new Set(normalizedNames).size !== normalizedNames.length) {
+    return `Each ${subject} header can appear only once.`;
+  }
+
+  if (
+    operations.some(
+      ({ header, operation }) =>
+        operation === 'set' && isBlocked(header.trim().toLowerCase()),
+    )
+  ) {
+    return blockedMessage;
+  }
+
+  return undefined;
+}
 
 export function validateUrlPattern(urlPattern: string): string | undefined {
   const pattern = urlPattern.trim();
@@ -70,13 +114,9 @@ export function validateRuleDraft(
     errors.name = 'Enter a rule name.';
   }
 
-  const urlPatternError =
-    rule.action.type === 'injectCss' ||
-    rule.action.type === 'injectJavaScript' ||
-    rule.action.type === 'delayRequest' ||
-    rule.action.type === 'mockJsonResponse'
-      ? validatePageMatchPattern(rule.urlPattern)
-      : validateUrlPattern(rule.urlPattern);
+  const urlPatternError = usesPageMatchPattern(rule.action)
+    ? validatePageMatchPattern(rule.urlPattern)
+    : validateUrlPattern(rule.urlPattern);
   if (urlPatternError) {
     errors.urlPattern = urlPatternError;
   }
@@ -105,52 +145,28 @@ export function validateRuleDraft(
   }
 
   if (rule.action.type === 'modifyRequestHeaders') {
-    const operations = rule.action.requestHeaders;
-    const normalizedNames = operations.map(({ header }) =>
-      header.trim().toLowerCase(),
+    const requestHeadersError = validateHeaderOperations(
+      rule.action.requestHeaders,
+      'request',
+      (header) => SENSITIVE_REQUEST_HEADERS.has(header),
+      'Echo does not store authorization, cookie, or proxy credentials.',
     );
 
-    if (operations.length === 0) {
-      errors.requestHeaders = 'Set or remove at least one request header.';
-    } else if (
-      normalizedNames.some((header) => !HEADER_NAME_PATTERN.test(header))
-    ) {
-      errors.requestHeaders = 'Enter valid HTTP header names.';
-    } else if (new Set(normalizedNames).size !== normalizedNames.length) {
-      errors.requestHeaders = 'Each request header can appear only once.';
-    } else if (
-      operations.some(
-        ({ header, operation }) =>
-          operation === 'set' &&
-          SENSITIVE_REQUEST_HEADERS.has(header.trim().toLowerCase()),
-      )
-    ) {
-      errors.requestHeaders =
-        'Echo does not store authorization, cookie, or proxy credentials.';
+    if (requestHeadersError) {
+      errors.requestHeaders = requestHeadersError;
     }
   }
 
   if (rule.action.type === 'modifyResponseHeaders') {
-    const operations = rule.action.responseHeaders;
-    const normalizedNames = operations.map(({ header }) =>
-      header.trim().toLowerCase(),
+    const responseHeadersError = validateHeaderOperations(
+      rule.action.responseHeaders,
+      'response',
+      (header) => header === 'set-cookie',
+      'Echo does not store Set-Cookie values.',
     );
 
-    if (operations.length === 0) {
-      errors.responseHeaders = 'Set or remove at least one response header.';
-    } else if (
-      normalizedNames.some((header) => !HEADER_NAME_PATTERN.test(header))
-    ) {
-      errors.responseHeaders = 'Enter valid HTTP header names.';
-    } else if (new Set(normalizedNames).size !== normalizedNames.length) {
-      errors.responseHeaders = 'Each response header can appear only once.';
-    } else if (
-      operations.some(
-        ({ header, operation }) =>
-          operation === 'set' && header.trim().toLowerCase() === 'set-cookie',
-      )
-    ) {
-      errors.responseHeaders = 'Echo does not store Set-Cookie values.';
+    if (responseHeadersError) {
+      errors.responseHeaders = responseHeadersError;
     }
   }
 

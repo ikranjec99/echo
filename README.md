@@ -31,6 +31,7 @@ Echo is an early development preview. The current build supports:
 - Persistent local browser storage
 - Live Manifest V3 dynamic-rule synchronization
 - Chrome, Brave, and other Chromium-based browsers
+- Firefox 128+ (JS injection unavailable; see the browser notes below)
 - Light and dark themes
 
 See [the roadmap](./docs/roadmap.md) for planned capabilities and their browser
@@ -95,6 +96,24 @@ npm run build
 
 After source changes, run `npm run build` and reload Echo from the browser's
 extensions page.
+
+### Firefox
+
+Firefox is supported with `npm run build:firefox` (output in
+`.output/firefox-mv3`). To load it:
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on...** and choose
+   `.output/firefox-mv3/manifest.json`.
+
+Temporary add-ons are removed when Firefox restarts; for a persistent local
+install run `npx web-ext run --source-dir .output/firefox-mv3` instead.
+
+Firefox 128 or newer is required (the delay and mock features use a MAIN-world
+content script). One feature is unavailable: rule actions that inject custom
+JavaScript rely on Chrome's `userScripts` API, which Firefox does not implement,
+so the popup hides JS-injection options there. Block, redirect, query-parameter,
+header, CSS-injection, delay, and mock rules all work in Firefox.
 
 ## Create a rule
 
